@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+from tempfile import TemporaryDirectory
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -87,7 +88,8 @@ class ConvertResult:
 
 
 def run_conversion(input_path: Path, preset: ConvertPreset) -> ConvertResult:
-    if not shutil.which("ffmpeg"):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
         raise RuntimeError("ffmpeg is not installed. Install it via your package manager (e.g. sudo pacman -S ffmpeg).")
     if not input_path.exists():
         raise RuntimeError(f"Input file not found: {input_path}")
@@ -120,7 +122,20 @@ def run_conversion(input_path: Path, preset: ConvertPreset) -> ConvertResult:
     }
 
     cmd = cmd_map[preset.id]
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    if preset.kind == "image" and "%" in inp:
+        # Some FFmpeg versions interpret even an existing input as an image
+        # sequence. A literal alias keeps automatic demuxer selection (which
+        # a forced image2 input would break for formats such as AVIF).
+        with TemporaryDirectory(prefix="dropforge-input-") as directory:
+            suffix = input_path.suffix if "%" not in input_path.suffix else ""
+            alias = Path("image" + suffix)
+            (Path(directory) / alias).symlink_to(input_path.absolute())
+            cmd[0] = str(Path(ffmpeg).absolute())
+            cmd[cmd.index("-i") + 1] = str(alias)
+            cmd[-1] = str(out_path.absolute())
+            res = subprocess.run(cmd, cwd=directory, capture_output=True, text=True)
+    else:
+        res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0 or not out_path.exists():
         err_tail = "\n".join(res.stderr.strip().splitlines()[-6:])
         raise RuntimeError(err_tail or f"ffmpeg failed with exit code {res.returncode}")
