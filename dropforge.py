@@ -101,17 +101,19 @@ def run_conversion(input_path: Path, preset: ConvertPreset) -> ConvertResult:
     inp = str(input_path)
     out = str(out_path)
 
+    # Still-image presets must write one literal filename, not an image2 sequence.
+    image_output = ["-frames:v", "1", "-f", "image2", "-update", "1", out]
     cmd_map: dict[str, list[str]] = {
         "vid_discord": ["ffmpeg", "-y", "-i", inp, "-vf", "scale='min(1280,iw)':-2", "-c:v", "libx264", "-crf", "28", "-preset", "veryfast", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", out],
         "vid_mp4": ["ffmpeg", "-y", "-i", inp, "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-crf", "22", "-preset", "medium", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out],
         "vid_gif": ["ffmpeg", "-y", "-i", inp, "-vf", "fps=15,scale='min(640,iw)':-1:flags=lanczos", out],
         "vid_mp3": ["ffmpeg", "-y", "-i", inp, "-vn", "-c:a", "libmp3lame", "-b:a", "192k", out],
         "vid_mute": ["ffmpeg", "-y", "-i", inp, "-c:v", "copy", "-an", out],
-        "img_png": ["ffmpeg", "-y", "-i", inp, out],
-        "img_jpg": ["ffmpeg", "-y", "-i", inp, "-q:v", "2", out],
-        "img_webp": ["ffmpeg", "-y", "-i", inp, "-quality", "82", out],
-        "img_resize": ["ffmpeg", "-y", "-i", inp, "-vf", "scale='min(1920,iw)':-1", "-q:v", "2", out],
-        "img_strip": ["ffmpeg", "-y", "-i", inp, "-map_metadata", "-1", out],
+        "img_png": ["ffmpeg", "-y", "-i", inp, *image_output],
+        "img_jpg": ["ffmpeg", "-y", "-i", inp, "-q:v", "2", *image_output],
+        "img_webp": ["ffmpeg", "-y", "-i", inp, "-quality", "82", *image_output],
+        "img_resize": ["ffmpeg", "-y", "-i", inp, "-vf", "scale='min(1920,iw)':-1", "-q:v", "2", *image_output],
+        "img_strip": ["ffmpeg", "-y", "-i", inp, "-map_metadata", "-1", *image_output],
         "aud_mp3": ["ffmpeg", "-y", "-i", inp, "-c:a", "libmp3lame", "-b:a", "320k", out],
         "aud_wav": ["ffmpeg", "-y", "-i", inp, "-c:a", "pcm_s16le", out],
         "aud_opus": ["ffmpeg", "-y", "-i", inp, "-c:a", "libopus", "-b:a", "128k", out],
