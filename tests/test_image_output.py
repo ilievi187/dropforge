@@ -29,12 +29,41 @@ class LiteralImageOutputTests(unittest.TestCase):
                 expected = self.directory / f"trip%02d{preset.suffix}{preset.output_ext}"
                 self.assertEqual(result.output_path, expected)
                 self.assertEqual(set(self.directory.iterdir()) - before, {expected})
-                dimensions = subprocess.check_output(
-                    ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                     "stream=width,height", "-of", "csv=p=0", str(expected)],
-                    text=True,
-                )
-                self.assertEqual(dimensions.strip(), "32,32")
+                self.assertEqual(self.image_dimensions(expected), "32,32")
+
+    def image_dimensions(self, image):
+        # Probe the converted bytes so old ffprobe versions cannot expand % in
+        # the filename themselves and accidentally test a different file.
+        return subprocess.check_output(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+             "stream=width,height", "-of", "csv=p=0", "-i", "pipe:0"],
+            input=image.read_bytes(),
+        ).decode().strip()
+
+    def test_literal_input_wins_over_existing_numbered_input(self):
+        decoy = self.directory / "trip01.bmp"
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:size=48x48",
+             "-frames:v", "1", str(decoy)],
+            check=True,
+        )
+        preset = next(preset for preset in PRESETS if preset.id == "img_png")
+
+        result = run_conversion(self.source, preset)
+
+        self.assertEqual(self.image_dimensions(result.output_path), "32,32")
+        self.assertEqual(self.image_dimensions(decoy), "48,48")
+
+    def test_literal_percent_in_parent_directory(self):
+        folder = self.directory / "media%02d"
+        folder.mkdir()
+        source = self.source.rename(folder / "photo.bmp")
+        preset = next(preset for preset in PRESETS if preset.id == "img_png")
+
+        result = run_conversion(source, preset)
+
+        self.assertEqual(result.output_path, folder / "photo_converted.png")
+        self.assertEqual(self.image_dimensions(result.output_path), "32,32")
 
     def test_existing_literal_and_numbered_names_are_not_overwritten(self):
         preset = next(preset for preset in PRESETS if preset.id == "img_png")
